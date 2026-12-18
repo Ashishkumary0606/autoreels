@@ -246,7 +246,7 @@ def upload_instagram(meta):
         data={"media_type": "REELS", "video_url": video_url, "caption": meta["caption"], "share_to_feed": "true", "access_token": token},
         timeout=60,
     )
-    r.raise_for_status()
+    not r.ok and print("IG ERROR", r.text, file=sys.stderr); r.raise_for_status()
     cid = r.json()["id"]
     for _ in range(40):
         s = requests.get(f"{base}/{cid}", params={"fields": "status_code", "access_token": token}, timeout=30).json()
