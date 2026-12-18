@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 jobs:
-  post:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -31,6 +31,37 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
         run: for i in 1 2 3 4 5 6; do python main.py make && break; sleep 20; done; ls out/*.mp4
+
+      - name: Keep the video for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-to-review
+          path: |
+            out/
+            history.json
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: approval   # waits here until you press Approve on GitHub
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Python deps
+        run: pip install -r requirements.txt
+
+      - name: Get the approved video
+        uses: actions/download-artifact@v4
+        with:
+          name: video-to-review
+          path: .
 
       # Instagram needs a public URL for the video, so it is pushed briefly to this (public) repo
       - name: Publish file so Instagram can fetch it
