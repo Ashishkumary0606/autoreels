@@ -30,7 +30,7 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
-        run: python main.py make
+        run: python main.py make || { sleep 45; python main.py make; } || { sleep 90; python main.py make; }
 
       # Instagram needs a public URL for the video, so it is pushed briefly to this (public) repo
       - name: Publish file so Instagram can fetch it
