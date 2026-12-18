@@ -135,6 +135,31 @@ def fetch_clip(keyword, dest, used):
     return False
 
 
+def fetch_ai_image(keyword, dest, used):
+    """Key-free AI picture that matches the scene (Pollinations)."""
+    import urllib.parse
+
+    prompt = f"{keyword}, cinematic photo, dramatic lighting, vertical, ultra detailed, no text"
+    url = "https://image.pollinations.ai/prompt/" + urllib.parse.quote(prompt)
+    for attempt in range(3):
+        try:
+            resp = requests.get(
+                url,
+                params={"width": 1080, "height": 1920, "nologo": "true", "seed": random.randint(1, 10**6), "model": "flux"},
+                headers={"User-Agent": "autoreels/1.0"},
+                timeout=120,
+            )
+            if resp.status_code == 200 and len(resp.content) > 20000:
+                Path(dest).write_bytes(resp.content)
+                run(["ffprobe", "-v", "error", "-show_entries", "stream=width", "-of", "csv=p=0", str(dest)])
+                return True
+            print(f"  pollinations attempt {attempt + 1}: HTTP {resp.status_code}, {len(resp.content)} bytes", file=sys.stderr)
+        except Exception as e:
+            print(f"  pollinations attempt {attempt + 1} failed: {e}", file=sys.stderr)
+        time.sleep(4)
+    return False
+
+
 def fetch_image(keyword, dest, used):
     """Key-free CC0 / public-domain photo from Openverse."""
     for tall in (True, False):
@@ -145,9 +170,11 @@ def fetch_image(keyword, dest, used):
             r = requests.get("https://api.openverse.org/v1/images/", params=params,
                              headers={"User-Agent": "autoreels/1.0"}, timeout=30)
             if r.status_code != 200:
+                print(f"  openverse HTTP {r.status_code}", file=sys.stderr)
                 continue
             items = [x for x in r.json().get("results", []) if x["id"] not in used and x.get("url")]
-        except Exception:
+        except Exception as e:
+            print(f"  openverse failed: {e}", file=sys.stderr)
             continue
         random.shuffle(items)
         for it in items[:6]:
@@ -173,7 +200,9 @@ def render_scene(idx, scene, cfg, offline, used):
     clip = TMP / f"c{idx}.mp4"
     have_clip = (not offline) and fetch_clip(scene.get("keyword", "nature"), clip, used)
     img = TMP / f"i{idx}.img"
-    have_img = (not have_clip) and (not offline) and fetch_image(scene.get("keyword", "nature"), img, used)
+    kw = scene.get("keyword", "nature")
+    have_img = (not have_clip) and (not offline) and (fetch_ai_image(kw, img, used) or fetch_image(kw, img, used))
+    print(f"scene {idx}: voice {dur:.1f}s, background = {'video clip' if have_clip else 'photo' if have_img else 'GRADIENT (no picture found)'}", file=sys.stderr)
     if have_clip:
         src = ["-stream_loop", "-1", "-i", str(clip)]
     elif have_img:
