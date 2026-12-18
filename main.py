@@ -135,6 +135,35 @@ def fetch_clip(keyword, dest, used):
     return False
 
 
+def fetch_image(keyword, dest, used):
+    """Key-free CC0 / public-domain photo from Openverse."""
+    for tall in (True, False):
+        params = {"q": keyword, "license": "cc0,pdm", "category": "photograph", "size": "large", "page_size": 20}
+        if tall:
+            params["aspect_ratio"] = "tall"
+        try:
+            r = requests.get("https://api.openverse.org/v1/images/", params=params,
+                             headers={"User-Agent": "autoreels/1.0"}, timeout=30)
+            if r.status_code != 200:
+                continue
+            items = [x for x in r.json().get("results", []) if x["id"] not in used and x.get("url")]
+        except Exception:
+            continue
+        random.shuffle(items)
+        for it in items[:6]:
+            try:
+                resp = requests.get(it["url"], headers={"User-Agent": "autoreels/1.0"}, timeout=30)
+                if resp.status_code != 200 or len(resp.content) < 30000:
+                    continue
+                Path(dest).write_bytes(resp.content)
+                run(["ffprobe", "-v", "error", "-show_entries", "stream=width", "-of", "csv=p=0", str(dest)])
+                used.add(it["id"])
+                return True
+            except Exception:
+                continue
+    return False
+
+
 # ---------------------------------------------------------------- render
 def render_scene(idx, scene, cfg, offline, used):
     audio = TMP / f"a{idx}.mp3"
@@ -143,8 +172,12 @@ def render_scene(idx, scene, cfg, offline, used):
 
     clip = TMP / f"c{idx}.mp4"
     have_clip = (not offline) and fetch_clip(scene.get("keyword", "nature"), clip, used)
+    img = TMP / f"i{idx}.img"
+    have_img = (not have_clip) and (not offline) and fetch_image(scene.get("keyword", "nature"), img, used)
     if have_clip:
         src = ["-stream_loop", "-1", "-i", str(clip)]
+    elif have_img:
+        src = ["-loop", "1", "-framerate", "30", "-i", str(img)]
     else:  # fallback: animated gradient background
         colors = random.choice([("0x1d2671", "0xc33764"), ("0x0f2027", "0x2c5364"), ("0x41295a", "0x2f0743")])
         src = ["-f", "lavfi", "-i", f"gradients=s=1080x1920:c0={colors[0]}:c1={colors[1]}:speed=0.02:d={dur:.2f}"]
@@ -152,8 +185,10 @@ def render_scene(idx, scene, cfg, offline, used):
     cap = TMP / f"t{idx}.txt"
     cap.write_text("\n".join(textwrap.wrap(scene["text"], cfg.get("wrap", 24))), encoding="utf-8")
     font = cfg.get("font", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
+    zoom = "zoompan=z='min(1+0.0007*on,1.25)':d=1:s=1080x1920:fps=30," if have_img else ""
     vf = (
-        "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,"
+        "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
+        + zoom + "fps=30,"
         "eq=brightness=-0.08,"
         f"drawtext=fontfile={font}:textfile={cap}:fontsize={cfg.get('font_size', 68)}:fontcolor=white:"
         "borderw=7:bordercolor=black:line_spacing=14:x=(w-text_w)/2:y=h*0.60"
