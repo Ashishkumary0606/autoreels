@@ -236,6 +236,7 @@ def upload_youtube(meta):
 def upload_instagram(meta):
     base = "https://graph.facebook.com/v21.0"
     uid, token = os.environ["IG_USER_ID"], os.environ["IG_ACCESS_TOKEN"]
+    print("DBG", requests.get(f"{base}/me/accounts", params={"fields": "name,instagram_business_account", "access_token": token}, timeout=30).text[:500])
     video_url = os.environ["RAW_BASE_URL"].rstrip("/") + "/out/" + meta["file"]
     for _ in range(12):  # wait until the pushed file is publicly fetchable
         if requests.head(video_url, timeout=20).status_code == 200:
