@@ -89,15 +89,24 @@ Return JSON: {{"title": str, "description": str, "hashtags": [str], "scenes": [{
 async def _tts(text, voice, rate, path):
     import edge_tts
 
-    await edge_tts.Communicate(text, voice, rate=rate).save(str(path))
+    comm = edge_tts.Communicate(text, voice, rate=rate, boundary="WordBoundary")
+    words = []
+    with open(path, "wb") as fh:
+        async for ch in comm.stream():
+            if ch["type"] == "audio":
+                fh.write(ch["data"])
+            elif ch["type"] == "WordBoundary":
+                words.append((ch["text"], ch["offset"] / 1e7, (ch["offset"] + ch["duration"]) / 1e7))
+    return words
 
 
 def make_voice(text, cfg, path, offline):
+    """Writes the audio file and returns [(word, start, end)] (empty if unknown)."""
     if offline:  # silent placeholder, ~2.7 words/sec
         secs = max(1.5, len(text.split()) / 2.7)
         run(["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", f"{secs:.2f}", str(path)])
-    else:
-        asyncio.run(_tts(text, cfg["voice"], cfg.get("voice_rate", "+0%"), path))
+        return []
+    return asyncio.run(_tts(text, cfg["voice"], cfg.get("voice_rate", "+0%"), path))
 
 
 def duration(path):
@@ -141,13 +150,13 @@ def fetch_ai_image(keyword, dest, used):
 
     prompt = f"{keyword}, cinematic photo, dramatic lighting, vertical, ultra detailed, no text"
     url = "https://image.pollinations.ai/prompt/" + urllib.parse.quote(prompt)
-    for attempt in range(3):
+    for attempt in range(1):
         try:
             resp = requests.get(
                 url,
                 params={"width": 1080, "height": 1920, "nologo": "true", "seed": random.randint(1, 10**6), "model": "flux"},
                 headers={"User-Agent": "autoreels/1.0"},
-                timeout=120,
+                timeout=45,
             )
             if resp.status_code == 200 and len(resp.content) > 20000:
                 Path(dest).write_bytes(resp.content)
@@ -191,10 +200,55 @@ def fetch_image(keyword, dest, used):
     return False
 
 
+# ---------------------------------------------------------------- captions
+def _ts(t):
+    t = max(0.0, t)
+    return f"{int(t // 3600)}:{int(t % 3600 // 60):02d}:{t % 60:05.2f}"
+
+
+def make_ass(text, words, dur, path):
+    """Word-by-word animated captions: 2-3 words on screen, the spoken word is gold and pops."""
+    if not words:  # no timings: spread the words evenly
+        toks = text.split()
+        step = (dur - 0.3) / max(1, len(toks))
+        words = [(w, i * step, (i + 1) * step) for i, w in enumerate(toks)]
+    chunks, cur = [], []
+    for i, w in enumerate(words):
+        cur.append(i)
+        joined = " ".join(words[j][0] for j in cur)
+        if len(cur) >= 3 or len(joined) >= 13 or w[0].rstrip()[-1:] in ".,!?;:":
+            chunks.append(cur)
+            cur = []
+    if cur:
+        chunks.append(cur)
+    head = (
+        "[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\nWrapStyle: 0\n\n"
+        "[V4+ Styles]\nFormat: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,"
+        "Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding\n"
+        "Style: Default,DejaVu Sans,86,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,9,4,5,70,70,0,1\n\n"
+        "[Events]\nFormat: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n"
+    )
+    lines = []
+    for ch in chunks:
+        for k, idx in enumerate(ch):
+            start = words[idx][1]
+            nxt = words[idx + 1][1] if idx + 1 < len(words) else dur
+            end = words[ch[k + 1]][1] if k + 1 < len(ch) else min(words[idx][2] + 0.12, nxt, dur)
+            parts = []
+            for j in ch:
+                w = words[j][0].upper()
+                if j == idx:
+                    parts.append("{\\c&H0000D7FF&\\fscx112\\fscy112}" + w + "{\\r}")
+                else:
+                    parts.append(w)
+            lines.append(f"Dialogue: 0,{_ts(start)},{_ts(end)},Default,,0,0,0,,{{\\an5\\pos(540,1130)}}" + " ".join(parts))
+    Path(path).write_text(head + "\n".join(lines) + "\n", encoding="utf-8")
+
+
 # ---------------------------------------------------------------- render
 def render_scene(idx, scene, cfg, offline, used):
     audio = TMP / f"a{idx}.mp3"
-    make_voice(scene["text"], cfg, audio, offline)
+    words = make_voice(scene["text"], cfg, audio, offline)
     dur = duration(audio) + 0.3
 
     clip = TMP / f"c{idx}.mp4"
@@ -202,7 +256,7 @@ def render_scene(idx, scene, cfg, offline, used):
     img = TMP / f"i{idx}.img"
     kw = scene.get("keyword", "nature")
     have_img = (not have_clip) and (not offline) and (fetch_ai_image(kw, img, used) or fetch_image(kw, img, used))
-    print(f"scene {idx}: voice {dur:.1f}s, background = {'video clip' if have_clip else 'photo' if have_img else 'GRADIENT (no picture found)'}", file=sys.stderr)
+    print(f"scene {idx}: voice {dur:.1f}s, words timed {len(words)}, background = {'video clip' if have_clip else 'photo' if have_img else 'GRADIENT (no picture found)'}", file=sys.stderr)
     if have_clip:
         src = ["-stream_loop", "-1", "-i", str(clip)]
     elif have_img:
@@ -211,16 +265,26 @@ def render_scene(idx, scene, cfg, offline, used):
         colors = random.choice([("0x1d2671", "0xc33764"), ("0x0f2027", "0x2c5364"), ("0x41295a", "0x2f0743")])
         src = ["-f", "lavfi", "-i", f"gradients=s=1080x1920:c0={colors[0]}:c1={colors[1]}:speed=0.02:d={dur:.2f}"]
 
-    cap = TMP / f"t{idx}.txt"
-    cap.write_text("\n".join(textwrap.wrap(scene["text"], cfg.get("wrap", 24))), encoding="utf-8")
-    font = cfg.get("font", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
-    zoom = "zoompan=z='min(1+0.0007*on,1.25)':d=1:s=1080x1920:fps=30," if have_img else ""
+    ass = TMP / f"t{idx}.ass"
+    make_ass(scene["text"], words, dur, ass)
+    frames = int(dur * 30) + 2
+    if have_img:
+        # upscale first so the slow zoom/pan is smooth, then alternate zoom-in, zoom-out and drift
+        motion = [
+            "z='min(1+0.0009*on,1.3)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'",
+            "z='max(1.3-0.0009*on,1.0)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'",
+            f"z='1.25':x='(iw-iw/zoom)*on/{frames}':y='ih/2-(ih/zoom/2)'",
+        ][idx % 3]
+        base = (
+            "scale=2160:3840:force_original_aspect_ratio=increase,crop=2160:3840,"
+            f"zoompan={motion}:d=1:s=1080x1920:fps=30,"
+        )
+    else:
+        base = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,"
     vf = (
-        "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,"
-        + zoom + "fps=30,"
-        "eq=brightness=-0.08,"
-        f"drawtext=fontfile={font}:textfile={cap}:fontsize={cfg.get('font_size', 68)}:fontcolor=white:"
-        "borderw=7:bordercolor=black:line_spacing=14:x=(w-text_w)/2:y=h*0.60"
+        base
+        + "eq=brightness=-0.12:contrast=1.08:saturation=1.2,vignette=PI/4.5,"
+        + f"ass={ass}:fontsdir=/usr/share/fonts/truetype/dejavu"
     )
     out = TMP / f"s{idx}.mp4"
     run([
