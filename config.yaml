@@ -1,0 +1,21 @@
+# ---- What your channel is about (change these) ----
+niche: "surprising science and everyday-life facts"
+language: "English"
+tone: "energetic, clear, curious"
+
+# ---- Voice (free Microsoft Edge voices) ----
+# Hindi voices: hi-IN-MadhurNeural (male) or hi-IN-SwaraNeural (female)
+voice: "en-US-AndrewNeural"
+voice_rate: "+5%"
+
+# ---- Look ----
+# For Hindi use: /usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf
+font: "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+font_size: 68
+wrap: 24
+
+# ---- Where to post ----
+post_youtube: true
+post_instagram: true
+
+gemini_model: "gemini-2.5-flash"
