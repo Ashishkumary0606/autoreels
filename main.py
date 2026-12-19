@@ -528,6 +528,10 @@ def upload_instagram(meta):
     not r.ok and print("IG ERROR", r.text, file=sys.stderr); r.raise_for_status()
     cid = r.json()["id"]
     blob = (OUT / meta["file"]).read_bytes()
+    try:
+        subprocess.run(["bash", "-c", "which ffprobe >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg) >/dev/null 2>&1; ffprobe -v error -show_entries stream=codec_name,profile,level,width,height,r_frame_rate,avg_frame_rate,pix_fmt,sample_rate,channels,duration,bit_rate,nb_frames -show_entries format=size,duration,format_name -of compact " + str(OUT / meta["file"])], check=False, timeout=240)
+    except Exception as ex:
+        print("probe failed", ex)
     up = requests.post(
         f"https://rupload.facebook.com/ig-api-upload/v21.0/{cid}",
         headers={"Authorization": "OAuth " + token, "offset": "0", "file_size": str(len(blob))},
