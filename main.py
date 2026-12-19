@@ -62,11 +62,14 @@ Tone: {cfg.get('tone', 'energetic, clear, curious')}
 Do NOT repeat any of these earlier topics: {json.dumps(history[-60:])}
 
 Rules:
-- 6 to 9 scenes. Each scene "text" is one spoken sentence, max 18 words.
-- Scene 1 is a strong hook that makes people stay. Last scene is a short call to follow.
+- 6 to 9 scenes. Each scene "text" is ONE short spoken sentence, max 14 words, punchy, no filler.
+- Scene 1 is the HOOK (max 10 words) and must be a PATTERN INTERRUPT in the first 2 seconds: a shocking claim, a surprising number, a "you've been told wrong" statement, or a question the viewer must hear the answer to. Never start with "Did you know", "Today" or "In this video". Open a curiosity gap, and do not give the answer until the last third.
+- Keep tension: each scene should make the viewer want the next one (use phrases like "but here's the twist", "and it gets worse", "the real reason is").
+- Second-to-last scene delivers the payoff answer. The LAST scene is a loop-friendly ending that ties back to the hook, plus one question for the comments (people reply, which boosts reach), then a short follow line.
+- Title: max 60 chars, curiosity-driven, with a number or a strong emotion word, no clickbait lies, never all caps.
 - Only state facts you are certain are true. No guarantees, no investment/medical advice.
 - "keyword" is a 1-3 word ENGLISH search term for matching stock footage (concrete and visual).
-- title max 70 chars. description max 300 chars. hashtags: 5-8 words without the # sign.
+- title per the rules above. description max 300 chars. hashtags: 5-8 words without the # sign.
 Return JSON: {{"title": str, "description": str, "hashtags": [str], "scenes": [{{"text": str, "keyword": str}}]}}"""
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     r = requests.post(
