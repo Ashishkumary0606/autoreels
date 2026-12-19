@@ -1,0 +1,51 @@
+name: comment-replies
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "draft = write reply drafts for review, post = send the approved ones"
+        type: choice
+        options: [draft, post]
+        default: draft
+      approve:
+        description: "post mode only: all, or numbers like 1,3"
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Python deps
+        run: pip install -r requirements.txt
+
+      - name: Draft or post replies
+        env:
+          MODE: ${{ inputs.mode }}
+          APPROVE: ${{ inputs.approve }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_COMMENTS_REFRESH_TOKEN: ${{ secrets.YT_COMMENTS_REFRESH_TOKEN }}
+        run: python comments.py "$MODE"
+
+      - name: Save reply state
+        if: always()
+        run: |
+          git config user.name "autoreels-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add replies || true
+          git diff --cached --quiet || git commit -m "comment reply state"
+          for i in 1 2 3 4 5; do git pull --rebase && git push && break; sleep 5; done
