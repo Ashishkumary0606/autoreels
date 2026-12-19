@@ -62,7 +62,8 @@ Tone: {cfg.get('tone', 'energetic, clear, curious')}
 Do NOT repeat any of these earlier topics: {json.dumps(history[-60:])}
 
 Rules:
-- 6 to 9 scenes. Each scene "text" is ONE short spoken sentence, max 14 words, punchy, no filler.
+- 8 to 11 scenes, so the video runs about 40-55 seconds (long enough for watch time, under 60 seconds). Each scene "text" is ONE short spoken sentence, max 14 words, punchy, no filler.
+- STORY STRUCTURE: tell it as one clear, logical cause-and-effect story, never a list of random facts. Order: hook, setup (who/what and why it matters), the problem, escalation (it gets worse), the twist or turning point, the payoff or lesson. Every sentence must follow logically from the one before it ("so", "but", "because"). Use real, verifiable people, companies and numbers only. If you are not certain of a figure, leave it out.
 - Scene 1 is the HOOK (max 10 words) and must be a PATTERN INTERRUPT in the first 2 seconds: a shocking claim, a surprising number, a "you've been told wrong" statement, or a question the viewer must hear the answer to. Never start with "Did you know", "Today" or "In this video". Open a curiosity gap, and do not give the answer until the last third.
 - Keep tension: each scene should make the viewer want the next one (use phrases like "but here's the twist", "and it gets worse", "the real reason is").
 - Second-to-last scene delivers the payoff answer. The LAST scene is a loop-friendly ending that ties back to the hook, plus one question for the comments (people reply, which boosts reach), then a short follow line.
