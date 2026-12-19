@@ -370,6 +370,11 @@ def render_scene(idx, scene, cfg, offline, used):
 
     ass = TMP / f"t{idx}.ass"
     make_ass(scene["text"], words, dur, ass)
+    if idx == 0 and _STATE["title"] and not offline:
+        tl = "\\N".join(textwrap.wrap(_STATE["title"].upper().replace("{", "").replace("}", ""), 18))
+        with open(ass, "a", encoding="utf-8") as fh:
+            fh.write("Dialogue: 6,0:00:00.00,0:00:02.40,Default,,0,0,0,,"
+                     "{\\an8\\pos(540,300)\\fs78\\1c&H0000D7FF&\\3c&H00000000&\\bord10\\shad4\\fad(150,300)}" + tl + "\n")
     frames = int(dur * 30) + 2
     if have_img:
         # upscale first so the slow zoom/pan is smooth, then alternate zoom-in, zoom-out and drift
@@ -387,7 +392,8 @@ def render_scene(idx, scene, cfg, offline, used):
     vf = (
         base
         + "eq=brightness=-0.12:contrast=1.08:saturation=1.2,vignette=PI/4.5,"
-        + f"ass={ass}:fontsdir=/usr/share/fonts/truetype/dejavu"
+        + f"ass={ass}:fontsdir=/usr/share/fonts/truetype/dejavu,"
+        + f"fade=t=in:st=0:d=0.2,fade=t=out:st={max(0.0, dur - 0.2):.2f}:d=0.2"
     )
     out = TMP / f"s{idx}.mp4"
     run([
@@ -397,6 +403,44 @@ def render_scene(idx, scene, cfg, offline, used):
         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", str(out),
     ])
     return out
+
+
+_STATE = {"title": ""}
+
+
+def finish_video(src, dst):
+    """Final pass: moving progress bar + soft background music; also normalises the file for Instagram."""
+    import shutil
+
+    try:
+        total = duration(src)
+        ms = int(total * 1000)
+        ass = TMP / "bar.ass"
+        head = (
+            "[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\n\n"
+            "[V4+ Styles]\nFormat: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,"
+            "Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding\n"
+            "Style: Default,DejaVu Sans,60,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,4,0,5,10,10,10,1\n\n"
+            "[Events]\nFormat: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n"
+        )
+        bar = ("Dialogue: 5,0:00:00.00,0:00:" + f"{total:05.2f}" + ",Default,,0,0,0,,"
+               "{\\an7\\pos(0,1890)\\p1\\bord0\\shad0\\1c&H00D7FF&\\fscx0\\t(0," + str(ms) + ",\\fscx100)}"
+               "m 0 0 l 1080 0 l 1080 14 l 0 14\n")
+        ass.write_text(head + bar, encoding="utf-8")
+        fc = (
+            "[1:a][2:a][3:a][4:a]amix=inputs=4:normalize=0,volume=0.06,lowpass=f=1200,tremolo=f=0.25:d=0.5,afade=t=in:d=1.5[m];"
+            "[0:a][m]amix=inputs=2:duration=first:normalize=0[a];"
+            f"[0:v]ass={ass}:fontsdir=/usr/share/fonts/truetype/dejavu[v]"
+        )
+        run(["ffmpeg", "-y", "-i", str(src),
+             "-f", "lavfi", "-i", "sine=f=130.81", "-f", "lavfi", "-i", "sine=f=164.81",
+             "-f", "lavfi", "-i", "sine=f=196", "-f", "lavfi", "-i", "sine=f=261.63",
+             "-filter_complex", fc, "-map", "[v]", "-map", "[a]",
+             "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-r", "30",
+             "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-movflags", "+faststart", str(dst)])
+    except Exception as e:
+        print(f"  finish pass failed, using plain video: {e}", file=sys.stderr)
+        shutil.copy(src, dst)
 
 
 def cmd_make(offline):
@@ -409,6 +453,7 @@ def cmd_make(offline):
 
     data = SAMPLE if offline else gen_script(cfg, history)
     print("Title:", data["title"])
+    _STATE["title"] = data["title"]
 
     used, parts = set(), []
     for i, sc in enumerate(data["scenes"]):
@@ -417,7 +462,8 @@ def cmd_make(offline):
     lst = TMP / "list.txt"
     lst.write_text("".join(f"file '{p.name}'\n" for p in parts))
     name = f"video_{os.environ.get('GITHUB_RUN_ID') or datetime.now().strftime('%Y%m%d%H%M%S')}.mp4"
-    run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", "-movflags", "+faststart", str(OUT / name)])
+    run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(TMP / "joined.mp4")])
+    finish_video(TMP / "joined.mp4", OUT / name)
 
     tags = " ".join("#" + t.strip("# ").replace(" ", "") for t in data.get("hashtags", []))
     meta = {
