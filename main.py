@@ -532,11 +532,11 @@ def upload_instagram(meta):
     not r.ok and print("IG ERROR", r.text, file=sys.stderr); r.raise_for_status()
     cid = r.json()["id"]
     for _ in range(40):
-        s = requests.get(f"{base}/{cid}", params={"fields": "status_code", "access_token": token}, timeout=30).json()
+        s = requests.get(f"{base}/{cid}", params={"fields": "status_code,status", "access_token": token}, timeout=30).json()
         if s.get("status_code") == "FINISHED":
             break
         if s.get("status_code") == "ERROR":
-            raise RuntimeError(f"Instagram processing failed: {s}")
+            raise RuntimeError(f"Instagram processing failed: {s} | url={video_url} | caption_len={len(meta['caption'])}")
         time.sleep(8)
     else:
         raise RuntimeError("Instagram processing timed out")
