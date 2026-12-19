@@ -69,7 +69,7 @@ Rules:
 - Second-to-last scene delivers the payoff answer. The LAST scene is a loop-friendly ending that ties back to the hook, plus one question for the comments (people reply, which boosts reach), then a short follow line.
 - Title: max 60 chars, curiosity-driven, with a number or a strong emotion word, no clickbait lies, never all caps.
 - Only state facts you are certain are true. No guarantees, no investment/medical advice.
-- "keyword" is a 1-3 word ENGLISH search term for matching stock footage (concrete and visual).
+ - "keyword" is a 1-3 word ENGLISH search term for stock footage of the literal THING shown in that scene: a concrete filmable noun (e.g. "stock market trading floor", "bank building", "cash money", "courtroom", "factory assembly line", "city skyline night", "airport", "diamond jewelry"). Never abstract words like "success", "twist" or "lesson"; never repeat the same keyword in two scenes.
 - title per the rules above. description max 300 chars. hashtags: 5-8 words without the # sign.
 Return JSON: {{"title": str, "description": str, "hashtags": [str], "scenes": [{{"text": str, "keyword": str}}]}}"""
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -110,7 +110,7 @@ def make_voice(text, cfg, path, offline):
         secs = max(1.5, len(text.split()) / 2.7)
         run(["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", f"{secs:.2f}", str(path)])
         return []
-    return asyncio.run(_tts(text, cfg["voice"], cfg.get("voice_rate", "+0%"), path))
+    return asyncio.run(_tts(text, _VOICE, cfg.get("voice_rate", "+0%"), path))
 
 
 def duration(path):
@@ -338,7 +338,7 @@ def make_ass(text, words, dur, path):
             for j in ch:
                 w = words[j][0].upper()
                 if j == idx:
-                    parts.append("{\\c&H0000D7FF&\\fscx112\\fscy112}" + w + "{\\r}")
+                    parts.append("{\\c&H" + _ACC + "&\\fscx112\\fscy112}" + w + "{\\r}")
                 else:
                     parts.append(w)
             lines.append(f"Dialogue: 0,{_ts(start)},{_ts(end)},Default,,0,0,0,,{{\\an5\\pos(540,1130)}}" + " ".join(parts))
@@ -374,7 +374,7 @@ def render_scene(idx, scene, cfg, offline, used):
         tl = "\\N".join(textwrap.wrap(_STATE["title"].upper().replace("{", "").replace("}", ""), 18))
         with open(ass, "a", encoding="utf-8") as fh:
             fh.write("Dialogue: 6,0:00:00.00,0:00:02.40,Default,,0,0,0,,"
-                     "{\\an8\\pos(540,300)\\fs78\\1c&H0000D7FF&\\3c&H00000000&\\bord10\\shad4\\fad(150,300)}" + tl + "\n")
+                     "{\\an8\\pos(540,300)\\fs78\\1c&H" + _ACC + "&\\3c&H00000000&\\bord10\\shad4\\fad(150,300)}" + tl + "\n")
     frames = int(dur * 30) + 2
     if have_img:
         # upscale first so the slow zoom/pan is smooth, then alternate zoom-in, zoom-out and drift
@@ -405,6 +405,11 @@ def render_scene(idx, scene, cfg, offline, used):
     return out
 
 
+import random as _rnd
+_ACC = _rnd.choice(["0000D7FF","000080FF","00E0E000","0050E050"])
+_ACC6 = _ACC[2:]
+_VOICE = _rnd.choice(["en-US-AndrewNeural","en-US-BrianNeural","en-US-GuyNeural","en-US-ChristopherNeural"])
+print("voice:", _VOICE, "accent:", _ACC)
 _STATE = {"title": ""}
 
 
@@ -424,7 +429,7 @@ def finish_video(src, dst):
             "[Events]\nFormat: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n"
         )
         bar = ("Dialogue: 5,0:00:00.00,0:00:" + f"{total:05.2f}" + ",Default,,0,0,0,,"
-               "{\\an7\\pos(0,1890)\\p1\\bord0\\shad0\\1c&H00D7FF&\\fscx0\\t(0," + str(ms) + ",\\fscx100)}"
+               "{\\an7\\pos(0,1890)\\p1\\bord0\\shad0\\1c&H" + _ACC6 + "&\\fscx0\\t(0," + str(ms) + ",\\fscx100)}"
                "m 0 0 l 1080 0 l 1080 14 l 0 14\n")
         ass.write_text(head + bar, encoding="utf-8")
         fc = (
