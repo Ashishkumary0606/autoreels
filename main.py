@@ -199,6 +199,47 @@ def fetch_any_video(keyword, dest, used):
     return False
 
 
+def fetch_gemini_image(scene, kw, cfg, dest):
+    """AI-generated picture for the scene using the Gemini image model (same free API key)."""
+    import base64
+
+    key = os.environ.get("GEMINI_API_KEY")
+    if not key:
+        return False
+    model = cfg.get("image_model", "gemini-2.5-flash-image")
+    prompt = (
+        f"Create a vivid, cinematic, high-quality vertical 9:16 illustration for a short video scene about: "
+        f"{scene['text']} (visual theme: {kw}). Rich colors, dramatic lighting, detailed, modern style. "
+        "Absolutely no text, letters, numbers, logos or watermarks in the image."
+    )
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    for attempt in range(2):
+        try:
+            r = requests.post(
+                url, params={"key": key},
+                json={"contents": [{"parts": [{"text": prompt}]}],
+                      "generationConfig": {"responseModalities": ["IMAGE", "TEXT"]}},
+                timeout=120)
+            if r.status_code == 200:
+                for part in r.json()["candidates"][0]["content"]["parts"]:
+                    blob = part.get("inlineData") or part.get("inline_data")
+                    if blob and blob.get("data"):
+                        Path(dest).write_bytes(base64.b64decode(blob["data"]))
+                        run(["ffprobe", "-v", "error", "-show_entries", "stream=width", "-of", "csv=p=0", str(dest)])
+                        return True
+                print("  gemini image: no image in reply", file=sys.stderr)
+                return False
+            print(f"  gemini image attempt {attempt + 1}: HTTP {r.status_code} {r.text[:160]}", file=sys.stderr)
+            if r.status_code == 429:
+                time.sleep(25)
+                continue
+            return False
+        except Exception as e:
+            print(f"  gemini image failed: {e}", file=sys.stderr)
+            return False
+    return False
+
+
 def fetch_ai_image(keyword, dest, used):
     """Key-free AI picture that matches the scene (Pollinations)."""
     import urllib.parse
@@ -308,10 +349,12 @@ def render_scene(idx, scene, cfg, offline, used):
 
     clip = TMP / f"c{idx}.mp4"
     kw0 = scene.get("keyword", "nature")
-    have_clip = (not offline) and (fetch_clip(kw0, clip, used) or fetch_any_video(kw0, clip, used))
+    img = TMP / f"i{idx}.img"
+    ai_img = (not offline) and fetch_gemini_image(scene, kw0, cfg, img)
+    have_clip = (not ai_img) and (not offline) and (fetch_clip(kw0, clip, used) or fetch_any_video(kw0, clip, used))
     img = TMP / f"i{idx}.img"
     kw = scene.get("keyword", "nature")
-    have_img = (not have_clip) and (not offline) and fetch_image(kw, img, used)
+    have_img = ai_img or ((not have_clip) and (not offline) and fetch_image(kw, img, used))
     print(f"scene {idx}: voice {dur:.1f}s, words timed {len(words)}, background = {'video clip' if have_clip else 'photo' if have_img else 'GRADIENT (no picture found)'}", file=sys.stderr)
     if have_clip:
         src = ["-stream_loop", "-1", "-i", str(clip)]
