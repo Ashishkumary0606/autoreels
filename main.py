@@ -519,18 +519,22 @@ def upload_instagram(meta):
     base = "https://graph.facebook.com/v21.0"
     uid, token = os.environ["IG_USER_ID"], os.environ["IG_ACCESS_TOKEN"]
     uid = requests.get(f"{base}/me/accounts", params={"fields": "instagram_business_account", "access_token": token}, timeout=30).json()["data"][0]["instagram_business_account"]["id"]
-    video_url = os.environ["RAW_BASE_URL"].rstrip("/") + "/out/" + meta["file"]
-    for _ in range(12):  # wait until the pushed file is publicly fetchable
-        if requests.head(video_url, timeout=20).status_code == 200:
-            break
-        time.sleep(5)
+    video_url = "resumable-upload"
     r = requests.post(
         f"{base}/{uid}/media",
-        data={"media_type": "REELS", "video_url": video_url, "caption": meta["caption"], "share_to_feed": "true", "access_token": token},
+        data={"media_type": "REELS", "upload_type": "resumable", "caption": meta["caption"], "share_to_feed": "true", "access_token": token},
         timeout=60,
     )
     not r.ok and print("IG ERROR", r.text, file=sys.stderr); r.raise_for_status()
     cid = r.json()["id"]
+    blob = (OUT / meta["file"]).read_bytes()
+    up = requests.post(
+        f"https://rupload.facebook.com/ig-api-upload/v21.0/{cid}",
+        headers={"Authorization": "OAuth " + token, "offset": "0", "file_size": str(len(blob))},
+        data=blob, timeout=600,
+    )
+    print("IG file upload:", up.status_code, up.text[:200])
+    up.raise_for_status()
     for _ in range(40):
         s = requests.get(f"{base}/{cid}", params={"fields": "status_code,status", "access_token": token}, timeout=30).json()
         if s.get("status_code") == "FINISHED":
