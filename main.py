@@ -144,6 +144,47 @@ def fetch_clip(keyword, dest, used):
     return False
 
 
+def fetch_commons_video(keyword, dest, used):
+    """Key-free real moving footage from Wikimedia Commons (free-licensed videos)."""
+    hdr = {"User-Agent": "autoreels/1.0 (https://github.com/Ashishkumary0606/autoreels)"}
+    try:
+        r = requests.get(
+            "https://commons.wikimedia.org/w/api.php",
+            params={"action": "query", "format": "json", "generator": "search", "gsrnamespace": 6,
+                    "gsrsearch": f"filetype:video {keyword}", "gsrlimit": 20,
+                    "prop": "videoinfo", "viprop": "url|size|mime|duration|derivatives"},
+            headers=hdr, timeout=30)
+        pages = list((r.json().get("query", {}).get("pages", {}) or {}).values())
+    except Exception as e:
+        print(f"  commons failed: {e}", file=sys.stderr)
+        return False
+    random.shuffle(pages)
+    for p in pages:
+        vi = (p.get("videoinfo") or [{}])[0]
+        pid = "c" + str(p.get("pageid"))
+        if pid in used or not vi.get("url"):
+            continue
+        if not (3 <= (vi.get("duration") or 0) <= 120) or (vi.get("size") or 0) > 60_000_000:
+            continue
+        url = vi["url"]
+        for d in vi.get("derivatives") or []:  # prefer a small mp4/webm transcode
+            if d.get("src") and d.get("type", "").startswith(("video/mp4", "video/webm")) and "480p" in d.get("transcodekey", "") + d.get("src", ""):
+                url = d["src"]
+                break
+        try:
+            resp = requests.get(url, headers=hdr, timeout=90)
+            if resp.status_code != 200 or len(resp.content) < 50000:
+                continue
+            Path(dest).write_bytes(resp.content)
+            run(["ffprobe", "-v", "error", "-show_entries", "stream=width", "-of", "csv=p=0", str(dest)])
+            used.add(pid)
+            return True
+        except Exception as e:
+            print(f"  commons download failed: {e}", file=sys.stderr)
+            continue
+    return False
+
+
 def fetch_ai_image(keyword, dest, used):
     """Key-free AI picture that matches the scene (Pollinations)."""
     import urllib.parse
@@ -252,7 +293,8 @@ def render_scene(idx, scene, cfg, offline, used):
     dur = duration(audio) + 0.3
 
     clip = TMP / f"c{idx}.mp4"
-    have_clip = (not offline) and fetch_clip(scene.get("keyword", "nature"), clip, used)
+    kw0 = scene.get("keyword", "nature")
+    have_clip = (not offline) and (fetch_clip(kw0, clip, used) or fetch_commons_video(kw0, clip, used))
     img = TMP / f"i{idx}.img"
     kw = scene.get("keyword", "nature")
     have_img = (not have_clip) and (not offline) and (fetch_ai_image(kw, img, used) or fetch_image(kw, img, used))
