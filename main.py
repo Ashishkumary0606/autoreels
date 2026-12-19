@@ -208,7 +208,7 @@ def fetch_gemini_image(scene, kw, cfg, dest):
     import base64
 
     key = os.environ.get("GEMINI_API_KEY")
-    if not key:
+    if not key or not cfg.get("ai_images", False):  # off by default: the free key has no image quota
         return False
     model = cfg.get("image_model", "gemini-2.5-flash-image")
     prompt = (
