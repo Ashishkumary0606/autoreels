@@ -185,6 +185,20 @@ def fetch_commons_video(keyword, dest, used):
     return False
 
 
+def fetch_any_video(keyword, dest, used):
+    """Try the scene keyword, then broader words, until a moving clip is found."""
+    words = keyword.split()
+    tries = [keyword] + ([words[-1]] if len(words) > 1 else []) + ["nature", "timelapse", "city", "ocean", "clouds", "space", "people", "water"]
+    seen = []
+    for q in tries:
+        if q in seen:
+            continue
+        seen.append(q)
+        if fetch_commons_video(q, dest, used):
+            return True
+    return False
+
+
 def fetch_ai_image(keyword, dest, used):
     """Key-free AI picture that matches the scene (Pollinations)."""
     import urllib.parse
@@ -294,10 +308,10 @@ def render_scene(idx, scene, cfg, offline, used):
 
     clip = TMP / f"c{idx}.mp4"
     kw0 = scene.get("keyword", "nature")
-    have_clip = (not offline) and (fetch_clip(kw0, clip, used) or fetch_commons_video(kw0, clip, used))
+    have_clip = (not offline) and (fetch_clip(kw0, clip, used) or fetch_any_video(kw0, clip, used))
     img = TMP / f"i{idx}.img"
     kw = scene.get("keyword", "nature")
-    have_img = (not have_clip) and (not offline) and (fetch_ai_image(kw, img, used) or fetch_image(kw, img, used))
+    have_img = (not have_clip) and (not offline) and fetch_image(kw, img, used)
     print(f"scene {idx}: voice {dur:.1f}s, words timed {len(words)}, background = {'video clip' if have_clip else 'photo' if have_img else 'GRADIENT (no picture found)'}", file=sys.stderr)
     if have_clip:
         src = ["-stream_loop", "-1", "-i", str(clip)]
