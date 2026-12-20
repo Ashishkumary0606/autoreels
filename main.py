@@ -561,14 +561,15 @@ def gen_tutorial(cfg, history):
     key = os.environ["GEMINI_API_KEY"]
     model = cfg.get("gemini_model", "gemini-2.5-flash")
     topic = cfg.get("tutorial_topic", "")
-    prompt = f"""You write scripts for a vertical how-to tutorial reel (40-52 seconds) in the style of AI-tool tutorial creators: calm, clear, step by step.
+    longv = bool(cfg.get("tutorial_long"))
+    prompt = f"""You write scripts for a vertical how-to tutorial video ({"2 to 2.5 minutes" if longv else "40-52 seconds"}) in the style of AI-tool tutorial creators: calm, clear, step by step.
 Topic: {topic}
 Language: simple, clear English for Indian viewers. Short sentences, no hype words.
 Do NOT repeat these earlier titles: {json.dumps(history[-30:])}
 
 Rules:
-- EXACTLY 13 to 15 scenes, each spoken in about 3 seconds. Each "text" is ONE short phrase of 6 to 9 words. Together they read as one continuous spoken script.
-- Structure: scene 1 kind "intro" (a hook: the problem, then the promise). Then the setup in 4 steps (top-level "steps" = 4 one-word step names in capitals, for example SETUP, TOOLS, SCRIPT, POST). Give each step 2 to 3 scenes of kind "step" with "step" set to 1, 2, 3 or 4 in order. The LAST scene is kind "cta": its "big" is ONE easy word to comment (for example AUTO) and the spoken text tells viewers to follow and comment that word to get the free setup.
+- EXACTLY {"38 to 42" if longv else "13 to 15"} scenes, each spoken in about 3 seconds. Each "text" is ONE short phrase of 6 to 9 words. Together they read as one continuous spoken script.
+- Structure: scene 1 kind "intro" (a hook: the problem, then the promise). Then the setup in 4 steps (top-level "steps" = 4 one-word step names in capitals, for example SETUP, TOOLS, SCRIPT, POST). Give each step {"8 to 10" if longv else "2 to 3"} scenes of kind "step" with "step" set to 1, 2, 3 or 4 in order. The LAST scene is kind "cta": its "big" is ONE easy word to comment (for example AUTO) and the spoken text tells viewers to follow and comment that word to get the free setup.
 - Use ONLY facts from the topic text. Do not invent tools, prices or features.
 - For kind "step" scenes fill: "pre" (like "STEP 1 \u00b7 SETUP"), "title" (1-2 plain words in white), "hl" (1-2 words that are shown highlighted in a box), "url" (a real short address or command shown in a window bar, taken from the topic, e.g. github.com), "lines" (1 to 3 short items of 1-4 words each, shown as a checklist inside the window).
 - For the intro scene fill "title" and "hl" only (big words). For cta fill "big".
