@@ -41,6 +41,16 @@ jobs:
             history.json
           retention-days: 3
 
+      - name: Save the test video as a playable file on this branch
+        run: |
+          git config user.name "autoreels-bot"
+          git config user.email "bot@users.noreply.github.com"
+          mkdir -p test-video
+          cp out/*.mp4 test-video/latest.mp4
+          git add -f test-video/latest.mp4
+          git commit -m "test video" || true
+          for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done
+
   publish:
     if: false   # TEST BRANCH: build only, never posts
     needs: build
