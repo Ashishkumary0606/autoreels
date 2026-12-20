@@ -62,18 +62,18 @@ Tone: {cfg.get('tone', 'energetic, clear, curious')}
 Do NOT repeat any of these earlier topics: {json.dumps(history[-60:])}
 
 Rules:
-- EXACTLY 12 to 14 scenes, so the video runs 45-55 seconds and NEVER over 58 seconds (each scene is spoken in about 3.5 seconds). Each scene "text" is ONE short spoken phrase of 5 to 7 words, punchy, no filler, so the picture changes every 3 seconds. Together the scenes read as one continuous spoken script.
+- EXACTLY 13 to 15 scenes, so the video runs 40-52 seconds and NEVER over 58 seconds (each scene is spoken in about 3 seconds). Each scene "text" is ONE short spoken phrase of 6 to 8 words, punchy, no filler, so the picture changes every 3 seconds. Together the scenes read as one continuous spoken script.
 - STORY STRUCTURE: tell it as one clear, logical cause-and-effect story, never a list of random facts. Order: hook, setup (who/what and why it matters), the problem, escalation (it gets worse), the twist or turning point, the payoff or lesson. Every sentence must follow logically from the one before it ("so", "but", "because"). Use real, verifiable people, companies and numbers only. If you are not certain of a figure, leave it out.
 - Scene 1 is the HOOK (max 10 words) and must be a PATTERN INTERRUPT in the first 2 seconds: a shocking claim, a surprising number, a "you've been told wrong" statement, or a question the viewer must hear the answer to. Never start with "Did you know", "Today" or "In this video". Open a curiosity gap, and do not give the answer until the last third.
 - Keep tension: each scene should make the viewer want the next one (use phrases like "but here's the twist", "and it gets worse", "the real reason is").
 - Second-to-last scene delivers the payoff answer. The LAST scene is a loop-friendly ending that ties back to the hook, plus one question for the comments (people reply, which boosts reach), then a short follow line.
 - Title: max 60 chars, curiosity-driven, with a number or a strong emotion word, no clickbait lies, never all caps.
 - Only state facts you are certain are true. No guarantees, no investment/medical advice.
- - "visual": use "photo" when the scene shows a real, concrete thing that can be filmed or photographed (a building, a person at work, cash, a factory, a city); use "icon" for abstract ideas (risk, trust, a twist, a lesson, time). Follow this pattern strictly: scene 1 is icon, then photo, photo, icon, photo, photo, icon, and so on (every third scene is an icon scene).
+ - "visual" is the picture we DRAW for the scene, one of: "stat" (a big animated number or short fact: fill "big" max 9 characters such as "$440M", "45 min", "1 in 3", "2001" and "small" max 32 characters explaining it), "chart" (bars that rise or fall: fill "values" with 4 to 6 numbers that really show the trend, and "small" as the label), "words" (one or two huge key words: fill "big" max 14 characters, e.g. "THE TYPO", "BANKRUPT"), or "icon" (a glowing symbol for an abstract idea). Use a stat or chart whenever the scene contains a real number. Never use the same visual twice in a row. Scene 1 is "words" or "stat".
  - "icon" is ONE symbol copied exactly from this list that best matches the scene: \u26a1 shock/speed/energy, \u2602 insurance/protection, \u2708 travel/airline, \u260e phone call, \u2696 law/court/judge, \u26a0 warning/scam/risk, \u2620 collapse/danger/death, \u231b time/deadline, \u265b power/king/empire, \u2709 letter/message, \u2693 ships/trade, \u2600 growth/hope, \u2601 uncertainty, \u2744 freeze/cold, \u2615 daily life, \u2702 cut/loss, \u270e contract/signature, \u2699 factory/process, \u2302 bank/house/building, \u265e strategy/plan, \u2605 success/fame, \u2665 trust/love, \u2622 crisis, \u2694 rivalry/war, \u2713 solved/true, \u2717 failed/false, $ \u20ac \u20b9 money, % interest/percent. Use a different icon in each scene when possible.
  - "keyword" is a 1-3 word ENGLISH search term for stock footage of the literal THING shown in that scene: a concrete filmable noun (e.g. "stock market trading floor", "bank building", "cash money", "courtroom", "factory assembly line", "city skyline night", "airport", "diamond jewelry"). Never abstract words like "success", "twist" or "lesson"; never repeat the same keyword in two scenes.
 - title per the rules above. description max 300 chars. hashtags: 5-8 words without the # sign.
-Return JSON: {{"title": str, "description": str, "hashtags": [str], "scenes": [{{"text": str, "keyword": str, "icon": str, "visual": "photo" or "icon"}}]}}"""
+Return JSON: {{"title": str, "description": str, "hashtags": [str], "scenes": [{{"text": str, "keyword": str, "icon": str, "visual": "stat" or "chart" or "words" or "icon", "big": str, "small": str, "values": [number]}}]}}"""
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     r = requests.post(
         url,
@@ -397,6 +397,118 @@ def render_icon_bg(ch, dur, acc, out, font_path, seed=0):
     p.wait()
 
 
+def render_card_bg(kind, scene, dur, acc, out, font_path, seed=0):
+    """Own-drawn animated scenes: stat (counting number), chart (rising bars), words (slamming key words)."""
+    import math, re
+    import numpy as np
+    import cv2
+    from PIL import Image, ImageDraw, ImageFont
+
+    W, H, FPS = 1080, 1920, 30
+    CY = 700
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    d = np.sqrt(((xx - W / 2) / (W * .75)) ** 2 + ((yy - CY) / (H * .55)) ** 2)
+    base = np.clip(1 - d, 0, 1) ** 1.6
+    rng = np.random.RandomState(seed)
+    dots = rng.rand(26, 3)
+    accv = np.array(acc, np.float32)
+    big = str(scene.get("big") or "").strip()[:14] or str(scene.get("text", "")).split(".")[0][:14]
+    small = str(scene.get("small") or "").strip()[:36]
+    vals = [float(v) for v in (scene.get("values") or []) if isinstance(v, (int, float))][:6]
+    if kind == "chart" and len(vals) < 3:
+        kind = "words" if big else "stat"
+
+    def sprite(text, maxw, start, color=255):
+        size = start
+        while size > 30:
+            f = ImageFont.truetype(font_path, size)
+            l, tp, r, b = f.getbbox(text)
+            if r - l <= maxw:
+                break
+            size -= 6
+        im = Image.new("L", (r - l + 80, b - tp + 80), 0)
+        ImageDraw.Draw(im).text((40 - l, 40 - tp), text, font=f, fill=color)
+        return np.array(im)
+
+    def put(frame, sp, cx, cy, s, alpha, glow=True, col=None):
+        if s <= 0.01 or alpha <= 0:
+            return
+        M = np.float32([[s, 0, cx - sp.shape[1] * s / 2], [0, s, cy - sp.shape[0] * s / 2]])
+        a = cv2.warpAffine(sp, M, (W, H), flags=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC).astype(np.float32) / 255 * alpha
+        if glow:
+            frame += cv2.GaussianBlur(a, (0, 0), 22)[..., None] * accv[None, None, :] * 0.9
+        c = np.array(col if col is not None else (245, 245, 245), np.float32)
+        frame[:] = frame * (1 - a[..., None]) + c[None, None, :] * a[..., None]
+
+    m = re.match(r"^([^\d]*)([\d][\d,.]*)(.*)$", big)
+    num = None
+    if kind == "stat" and m:
+        try:
+            num = (m.group(1), float(m.group(2).replace(",", "")), m.group(3), "." in m.group(2))
+        except ValueError:
+            num = None
+    small_sp = sprite(small, 900, 54) if small else None
+    words_sp = sprite(big.upper(), 940, 230) if kind == "words" else None
+    n = int(dur * FPS)
+    p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+                          "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", str(out)], stdin=subprocess.PIPE)
+    last_text = None
+    stat_sp = None
+    for i in range(n):
+        t = i / FPS
+        frame = ((base * (0.22 + 0.04 * math.sin(t * 1.5)))[..., None] * accv[None, None, :] * 0.9 + 6).astype(np.float32)
+        for x, y, s in dots:
+            cv2.circle(frame, (int(x * W), int((y * H - t * (20 + 60 * s) * 3) % H)), 3 + int(4 * s), (accv * 0.55).tolist(), -1, cv2.LINE_AA)
+        u = min(1, t / 0.45)
+        back = 1 + 2.70158 * (u - 1) ** 3 + 1.70158 * (u - 1) ** 2
+        if kind == "stat":
+            if num:
+                e = 1 - (1 - min(1, t / 1.0)) ** 3
+                v = num[1] * e
+                txt = num[0] + (f"{v:,.1f}" if num[3] else f"{v:,.0f}") + num[2]
+            else:
+                txt = big
+            if txt != last_text:
+                stat_sp = sprite(txt, 940, 260)
+                last_text = txt
+            put(frame, stat_sp, W // 2, CY - 30, max(0.01, back) * 1.0, 1.0)
+            bar = int(420 * min(1, max(0, (t - 0.3) / 0.5)))
+            if bar > 0:
+                cv2.rectangle(frame, (W // 2 - bar // 2, CY + 150), (W // 2 + bar // 2, CY + 162), accv.tolist(), -1, cv2.LINE_AA)
+            if small_sp is not None:
+                put(frame, small_sp, W // 2, CY + 260, 1.0, min(1, max(0, (t - 0.5) / 0.4)), glow=False)
+        elif kind == "words":
+            u2 = min(1, t / 0.3)
+            put(frame, words_sp, W // 2, CY, 1.6 - 0.6 * (1 - (1 - u2) ** 3), min(1, t / 0.15))
+            bar = int(520 * min(1, max(0, (t - 0.25) / 0.5)))
+            if bar > 0:
+                cv2.rectangle(frame, (W // 2 - bar // 2, CY + words_sp.shape[0] // 2 + 20), (W // 2 + bar // 2, CY + words_sp.shape[0] // 2 + 34), accv.tolist(), -1, cv2.LINE_AA)
+            if small_sp is not None:
+                put(frame, small_sp, W // 2, CY + words_sp.shape[0] // 2 + 120, 1.0, min(1, max(0, (t - 0.5) / 0.4)), glow=False)
+        elif kind == "chart":
+            lo, hi = min(0, min(vals)), max(vals)
+            span = (hi - lo) or 1
+            k = len(vals)
+            bw, gap = 110, 36
+            x0 = W // 2 - (k * bw + (k - 1) * gap) // 2
+            ybase, hmax = CY + 330, 640
+            cv2.line(frame, (x0 - 30, ybase), (x0 + k * bw + (k - 1) * gap + 30, ybase), (200, 200, 200), 4, cv2.LINE_AA)
+            for j, v in enumerate(vals):
+                g = min(1, max(0, (t - 0.1 - 0.12 * j) / 0.6))
+                g = 1 - (1 - g) ** 3
+                hh = int((v - lo) / span * hmax * g) + 6
+                xa = x0 + j * (bw + gap)
+                colr = accv.tolist() if j == k - 1 else (235, 235, 235)
+                cv2.rectangle(frame, (xa, ybase - hh), (xa + bw, ybase), colr, -1, cv2.LINE_AA)
+            if small_sp is not None:
+                put(frame, small_sp, W // 2, ybase + 110, 1.0, min(1, max(0, (t - 0.6) / 0.4)), glow=False)
+        if t > dur - 0.2:
+            frame *= max(0, (dur - t) / 0.2)
+        p.stdin.write(np.clip(frame, 0, 255).astype(np.uint8).tobytes())
+    p.stdin.close()
+    p.wait()
+
+
 def render_scene(idx, scene, cfg, offline, used):
     audio = TMP / f"a{idx}.mp3"
     words = make_voice(scene["text"], cfg, audio, offline)
@@ -405,10 +517,20 @@ def render_scene(idx, scene, cfg, offline, used):
     clip = TMP / f"c{idx}.mp4"
     kw0 = scene.get("keyword", "nature")
     img = TMP / f"i{idx}.img"
-    use_icon = cfg.get("style") == "icons" and scene.get("icon") in ICON_SET and scene.get("visual", "icon") != "photo"
+    _vis = scene.get("visual", "icon")
+    _own = cfg.get("style") == "own"
+    if _own and _vis not in ("stat", "chart", "words", "icon"):
+        _vis = "icon"
+    use_icon = (cfg.get("style") == "icons" and scene.get("icon") in ICON_SET and _vis != "photo") or (_own and not offline)
     if use_icon:
         try:
-            render_icon_bg(scene["icon"], dur, ICON_COLORS[(idx + _ICON_OFFSET) % len(ICON_COLORS)], clip, cfg["font"], seed=idx)
+            _col = ICON_COLORS[(idx + _ICON_OFFSET) % len(ICON_COLORS)]
+            if _own and _vis in ("stat", "chart", "words"):
+                render_card_bg(_vis, scene, dur, _col, clip, cfg["font"], seed=idx)
+            elif scene.get("icon") in ICON_SET:
+                render_icon_bg(scene["icon"], dur, _col, clip, cfg["font"], seed=idx)
+            else:
+                render_card_bg("words", scene, dur, _col, clip, cfg["font"], seed=idx)
         except Exception as e:
             print("icon scene failed, using footage:", e, file=sys.stderr)
             use_icon = False
