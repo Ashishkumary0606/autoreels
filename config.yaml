@@ -19,3 +19,6 @@ post_youtube: true
 post_instagram: true
 
 gemini_model: gemini-3.5-flash-lite
+
+# Visual style: "own" = every picture is drawn by the program (numbers, charts, key words, icons); "icons" = icons plus stock clips
+style: own
