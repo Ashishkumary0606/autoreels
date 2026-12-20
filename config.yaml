@@ -5,7 +5,7 @@ tone: "energetic, clear, curious"
 
 # ---- Voice (free Microsoft Edge voices) ----
 # Hindi voices: hi-IN-MadhurNeural (male) or hi-IN-SwaraNeural (female)
-voice: "en-US-AndrewNeural"
+voice: "en-IN-PrabhatNeural"
 voice_rate: "+5%"
 
 # ---- Look ----
@@ -22,3 +22,7 @@ gemini_model: gemini-3.5-flash-lite
 
 # Visual style: "own" = every picture is drawn by the program (numbers, charts, key words, icons); "icons" = icons plus stock clips
 style: own
+
+# ---- Tutorial mode (test branch only): step-by-step how-to reel in the dark tutorial look ----
+mode: tutorial
+tutorial_topic: "How to make one new video every day for free and post it automatically to YouTube Shorts and Instagram Reels. Facts: put the project in a free public GitHub repository (github.com); GitHub Actions (free) runs it once a day on a timer; get a free Gemini API key at aistudio.google.com and save it as a secret in the repo; Gemini writes a new story script every day; Microsoft Edge text to speech gives a free voice; ffmpeg builds the vertical captioned video; the program then uploads to YouTube Shorts with the YouTube API and to Instagram Reels with the Instagram API. Cost: zero rupees."
