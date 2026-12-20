@@ -687,21 +687,21 @@ def render_tut_bg(scene, dur, out, font_path, seed, steps):
         else:
             if pre:
                 pf = fit(pre, 900, 40)
-                dr.text(((W - pf.getlength(pre)) / 2, 330 + up), pre, font=pf, fill=col(GOLD))
+                dr.text(((W - pf.getlength(pre)) / 2, 270 + up), pre, font=pf, fill=col(GOLD))
             if title:
                 f1 = fit(title.upper(), 940, 120)
-                dr.text(((W - f1.getlength(title.upper())) / 2, 400 + up), title.upper(), font=f1, fill=col(WHITE))
+                dr.text(((W - f1.getlength(title.upper())) / 2, 335 + up), title.upper(), font=f1, fill=col(WHITE))
             if hl:
                 f2 = fit(hl.upper(), 800, 120)
                 w2 = f2.getlength(hl.upper()); bw = w2 + 80; bx = (W - bw) / 2
                 sc = ease((t - 0.12) / 0.3)
                 if sc > 0:
-                    dr.rounded_rectangle((bx, 560 - 10 * sc, bx + bw, 560 + 140 * sc), 28, fill=col(ACC, int(255 * sc)))
-                    dr.text(((W - w2) / 2, 568), hl.upper(), font=f2, fill=col(WHITE, int(255 * sc)))
+                    dr.rounded_rectangle((bx, 490 - 10 * sc, bx + bw, 490 + 140 * sc), 28, fill=col(ACC, int(255 * sc)))
+                    dr.text(((W - w2) / 2, 498), hl.upper(), font=f2, fill=col(WHITE, int(255 * sc)))
             # window mock-up
             wa = ease((t - 0.2) / 0.4)
             if wa > 0:
-                aw = int(255 * wa); wy = 800 + int((1 - wa) * 60)
+                aw = int(255 * wa); wy = 690 + int((1 - wa) * 60)
                 dr.rounded_rectangle((90, wy, 990, wy + 330), 30, fill=(40, 30, 32, aw), outline=(86, 66, 64, aw), width=3)
                 for k, c in enumerate(((235, 90, 80), (240, 190, 60), (70, 190, 90))):
                     dr.ellipse((125 + k * 44, wy + 26, 149 + k * 44, wy + 50), fill=c + (aw,))
