@@ -52,7 +52,12 @@ SAMPLE = {
 }
 
 
+TUT_STEPS = ["SETUP", "TOOLS", "SCRIPT", "POST"]
+
+
 def gen_script(cfg, history):
+    if cfg.get("mode") == "tutorial":
+        return gen_tutorial(cfg, history)
     key = os.environ["GEMINI_API_KEY"]
     model = cfg.get("gemini_model", "gemini-2.5-flash")
     prompt = f"""You write scripts for viral 30-45 second vertical videos (YouTube Shorts / Instagram Reels).
@@ -69,11 +74,11 @@ Rules:
 - Second-to-last scene delivers the payoff answer. The LAST scene is a loop-friendly ending that ties back to the hook, plus one question for the comments (people reply, which boosts reach), then a short follow line.
 - Title: max 60 chars, curiosity-driven, with a number or a strong emotion word, no clickbait lies, never all caps.
 - Only state facts you are certain are true. No guarantees, no investment/medical advice.
- - "visual" is the picture we DRAW for the scene, one of: "stat" (a big animated number or short fact: fill "big" max 9 characters such as "$440M", "45 min", "1 in 3", "2001" and "small" max 32 characters explaining it), "chart" (bars that rise or fall: fill "values" with 4 to 6 numbers that really show the trend, and "small" as the label), "words" (one or two huge key words: fill "big" max 14 characters, e.g. "THE TYPO", "BANKRUPT"), or "icon" (a glowing symbol for an abstract idea). Use a stat or chart whenever the scene contains a real number. Never use the same visual twice in a row. Scene 1 is "words" or "stat".
+ - "visual" is the picture we DRAW for the scene, one of: "stat" (a big animated number or short fact: fill "big" max 9 characters such as "$440M", "45 min", "1 in 3", "2001" and "small" max 32 characters explaining it), "chart" (bars that rise or fall: fill "values" with 4 to 6 numbers that really show the trend, and "small" as the label), "words" (one or two huge key words: fill "big" max 14 characters, e.g. "THE TYPO", "BANKRUPT"), or "icon" (a glowing symbol for an abstract idea). Use a stat or chart whenever the scene contains a real number. Never use the same visual twice in a row. Scene 1 is "words" or "stat". The LAST scene must be visual "cta": fill "big" with ONE single easy word the viewer should comment to get more (for example STORY), and "small" empty; its spoken text tells viewers to follow and comment that word. Every non-cta scene also gets "tag": a 1-3 word label above the picture in capitals such as "THE MISTAKE", "THE NUMBERS", "THE TWIST", "THE LESSON".
  - "icon" is ONE symbol copied exactly from this list that best matches the scene: \u26a1 shock/speed/energy, \u2602 insurance/protection, \u2708 travel/airline, \u260e phone call, \u2696 law/court/judge, \u26a0 warning/scam/risk, \u2620 collapse/danger/death, \u231b time/deadline, \u265b power/king/empire, \u2709 letter/message, \u2693 ships/trade, \u2600 growth/hope, \u2601 uncertainty, \u2744 freeze/cold, \u2615 daily life, \u2702 cut/loss, \u270e contract/signature, \u2699 factory/process, \u2302 bank/house/building, \u265e strategy/plan, \u2605 success/fame, \u2665 trust/love, \u2622 crisis, \u2694 rivalry/war, \u2713 solved/true, \u2717 failed/false, $ \u20ac \u20b9 money, % interest/percent. Use a different icon in each scene when possible.
  - "keyword" is a 1-3 word ENGLISH search term for stock footage of the literal THING shown in that scene: a concrete filmable noun (e.g. "stock market trading floor", "bank building", "cash money", "courtroom", "factory assembly line", "city skyline night", "airport", "diamond jewelry"). Never abstract words like "success", "twist" or "lesson"; never repeat the same keyword in two scenes.
 - title per the rules above. description max 300 chars. hashtags: 5-8 words without the # sign.
-Return JSON: {{"title": str, "description": str, "hashtags": [str], "scenes": [{{"text": str, "keyword": str, "icon": str, "visual": "stat" or "chart" or "words" or "icon", "big": str, "small": str, "values": [number]}}]}}"""
+Return JSON: {{"title": str, "description": str, "hashtags": [str], "scenes": [{{"text": str, "keyword": str, "icon": str, "visual": "stat" or "chart" or "words" or "icon", "big": str, "small": str, "values": [number], "tag": str}}]}}"""
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     r = requests.post(
         url,
@@ -447,6 +452,15 @@ def render_card_bg(kind, scene, dur, acc, out, font_path, seed=0):
             num = (m.group(1), float(m.group(2).replace(",", "")), m.group(3), "." in m.group(2))
         except ValueError:
             num = None
+    tag = str(scene.get("tag") or "").strip().upper()[:24]
+    tag_sp = sprite(tag, 560, 40) if tag else None
+    word = str(scene.get("big") or "STORY").strip().upper()[:14] or "STORY"
+    if kind == "cta":
+        cta_title = sprite('Comment "' + word + '"', 940, 120)
+        cta_name = sprite("Follow for the full story", 700, 46)
+        cta_ph = sprite("Add a comment...", 500, 40, 120)
+        cta_btn = sprite("Follow", 300, 52)
+        cta_post = sprite("Post", 200, 40)
     small_sp = sprite(small, 900, 54) if small else None
     words_sp = sprite(big.upper(), 940, 230) if kind == "words" else None
     n = int(dur * FPS)
@@ -461,7 +475,40 @@ def render_card_bg(kind, scene, dur, acc, out, font_path, seed=0):
             cv2.circle(frame, (int(x * W), int((y * H - t * (20 + 60 * s) * 3) % H)), 3 + int(4 * s), (accv * 0.55).tolist(), -1, cv2.LINE_AA)
         u = min(1, t / 0.45)
         back = 1 + 2.70158 * (u - 1) ** 3 + 1.70158 * (u - 1) ** 2
-        if kind == "stat":
+        if tag_sp is not None:
+            ta = min(1, max(0, (t - 0.1) / 0.3))
+            tw, th = tag_sp.shape[1] + 20, tag_sp.shape[0] + 10
+            if ta > 0:
+                ov = frame.copy()
+                cv2.rectangle(ov, (W // 2 - tw // 2, 330 - th // 2), (W // 2 + tw // 2, 330 + th // 2), accv.tolist(), 5, cv2.LINE_AA)
+                frame[:] = frame * (1 - ta) + ov * ta
+                put(frame, tag_sp, W // 2, 330, 1.0, ta, glow=False, col=accv.tolist())
+        if kind == "cta":
+            g = 1 - (1 - min(1, t / 0.5)) ** 3
+            put(frame, cta_title, W // 2, 520, 1.0, min(1, t / 0.25))
+            cy0 = int(700 + (1 - g) * 80)
+            x1, x2, y1, y2 = 140, 940, cy0, cy0 + 620
+            ov = frame.copy()
+            cv2.rectangle(ov, (x1, y1), (x2, y2), (250, 250, 250), -1, cv2.LINE_AA)
+            frame[:] = frame * (1 - g) + ov * g
+            if g > 0.6:
+                cv2.circle(frame, (x1 + 90, y1 + 90), 50, accv.tolist(), -1, cv2.LINE_AA)
+                put(frame, cta_name, x1 + 430, y1 + 90, 1.0, 1.0, glow=False, col=(40, 40, 40))
+                bt = min(1, max(0, (t - 0.5) / 0.3))
+                bx = (x1 + 40, y1 + 190, x2 - 40, y1 + 290)
+                cv2.rectangle(frame, bx[:2], bx[2:], (230, 120, 20), -1, cv2.LINE_AA)
+                put(frame, cta_btn, W // 2, y1 + 240, 1.0, 1.0, glow=False, col=(255, 255, 255))
+                cv2.rectangle(frame, (x1 + 40, y1 + 340), (x2 - 40, y1 + 560), (225, 225, 225), 3, cv2.LINE_AA)
+                typed = min(1, max(0, (t - 1.0) / 1.0))
+                put(frame, cta_ph, x1 + 330, y1 + 390, 1.0, 1.0 - typed * 0.0, glow=False, col=(140, 140, 140))
+                cv2.rectangle(frame, (x2 - 220, y1 + 480), (x2 - 60, y1 + 540), (230, 120, 20), -1, cv2.LINE_AA)
+                put(frame, cta_post, x2 - 140, y1 + 510, 0.9, 1.0, glow=False, col=(255, 255, 255))
+                # cursor moving to the Post button
+                cp = min(1, max(0, (t - 0.8) / 1.0))
+                cx = int((W // 2 + 120) + ((x2 - 150) - (W // 2 + 120)) * cp)
+                cyy = int((y1 + 280) + ((y1 + 520) - (y1 + 280)) * cp)
+                cv2.fillPoly(frame, [np.array([[cx, cyy], [cx, cyy + 56], [cx + 16, cyy + 42], [cx + 40, cyy + 40]], np.int32)], (20, 20, 20), cv2.LINE_AA)
+        elif kind == "stat":
             if num:
                 e = 1 - (1 - min(1, t / 1.0)) ** 3
                 v = num[1] * e
@@ -509,6 +556,179 @@ def render_card_bg(kind, scene, dur, acc, out, font_path, seed=0):
     p.wait()
 
 
+# ---------------------------------------------------------------- tutorial mode
+def gen_tutorial(cfg, history):
+    key = os.environ["GEMINI_API_KEY"]
+    model = cfg.get("gemini_model", "gemini-2.5-flash")
+    topic = cfg.get("tutorial_topic", "")
+    prompt = f"""You write scripts for a vertical how-to tutorial reel (40-52 seconds) in the style of AI-tool tutorial creators: calm, clear, step by step.
+Topic: {topic}
+Language: simple, clear English for Indian viewers. Short sentences, no hype words.
+Do NOT repeat these earlier titles: {json.dumps(history[-30:])}
+
+Rules:
+- EXACTLY 13 to 15 scenes, each spoken in about 3 seconds. Each "text" is ONE short phrase of 6 to 9 words. Together they read as one continuous spoken script.
+- Structure: scene 1 kind "intro" (a hook: the problem, then the promise). Then the setup in 4 steps (top-level "steps" = 4 one-word step names in capitals, for example SETUP, TOOLS, SCRIPT, POST). Give each step 2 to 3 scenes of kind "step" with "step" set to 1, 2, 3 or 4 in order. The LAST scene is kind "cta": its "big" is ONE easy word to comment (for example AUTO) and the spoken text tells viewers to follow and comment that word to get the free setup.
+- Use ONLY facts from the topic text. Do not invent tools, prices or features.
+- For kind "step" scenes fill: "pre" (like "STEP 1 \u00b7 SETUP"), "title" (1-2 plain words in white), "hl" (1-2 words that are shown highlighted in a box), "url" (a real short address or command shown in a window bar, taken from the topic, e.g. github.com), "lines" (1 to 3 short items of 1-4 words each, shown as a checklist inside the window).
+- For the intro scene fill "title" and "hl" only (big words). For cta fill "big".
+- title (max 60 chars, curiosity-driven, not all caps), description (max 300 chars), hashtags (5-8 words without #).
+Return JSON: {{"title": str, "description": str, "hashtags": [str], "steps": [str], "scenes": [{{"text": str, "kind": "intro" or "step" or "cta", "step": int, "pre": str, "title": str, "hl": str, "url": str, "lines": [str], "big": str}}]}}"""
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    r = requests.post(url, params={"key": key}, json={"contents": [{"parts": [{"text": prompt}]}],
+                      "generationConfig": {"responseMimeType": "application/json", "temperature": 0.8}}, timeout=90)
+    r.raise_for_status()
+    data = json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+    assert data["scenes"], "no scenes returned"
+    st = [str(s).upper()[:9] for s in data.get("steps", [])][:4]
+    while len(st) < 4:
+        st.append(TUT_STEPS[len(st)])
+    TUT_STEPS[:] = st
+    return data
+
+
+def render_tut_bg(scene, dur, out, font_path, seed, steps):
+    """Tutorial look: dark warm background, 4-step progress bar, big title with a boxed key word, app-window mock-up."""
+    import math
+    import numpy as np
+    import cv2
+    from PIL import Image, ImageDraw, ImageFont
+
+    W, H, FPS = 1080, 1920, 30
+    ACC, GOLD, WHITE, DIM = (214, 76, 70), (231, 176, 98), (245, 240, 236), (120, 105, 100)
+    kind = scene.get("kind", "step")
+    step = int(scene.get("step") or 0) if str(scene.get("step") or "0").isdigit() else 0
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    d = np.sqrt(((xx - W / 2) / (W * .8)) ** 2 + ((yy - 760) / (H * .5)) ** 2)
+    glow = np.clip(1 - d, 0, 1) ** 1.8
+    base = np.zeros((H, W, 3), np.float32)
+    for c, (lo, hi) in enumerate(zip((16, 11, 12), (92, 40, 30))):
+        base[..., c] = lo + (hi - lo) * glow
+    def font(sz):
+        return ImageFont.truetype(font_path, sz)
+    def fit(text, maxw, start):
+        sz = start
+        while sz > 28 and font(sz).getlength(text) > maxw:
+            sz -= 4
+        return font(sz)
+    def ease(x):
+        x = min(1, max(0, x))
+        return 1 - (1 - x) ** 3
+    title = str(scene.get("title") or "").strip()[:22]
+    hl = str(scene.get("hl") or "").strip()[:16]
+    pre = str(scene.get("pre") or "").strip().upper()[:28]
+    url = str(scene.get("url") or "").strip()[:34]
+    lines = [str(x).strip()[:26] for x in (scene.get("lines") or []) if str(x).strip()][:3]
+    big = str(scene.get("big") or "AUTO").strip().upper()[:12]
+    n = int(dur * FPS)
+    p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+                          "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", str(out)], stdin=subprocess.PIPE)
+    for i in range(n):
+        t = i / FPS
+        pulse = 1 + 0.05 * math.sin(t * 1.6)
+        fr = np.clip(base * pulse, 0, 255).astype(np.uint8)
+        img = Image.fromarray(fr).convert("RGBA")
+        lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        dr = ImageDraw.Draw(lay)
+        a_in = ease(t / 0.3)
+        al = int(255 * a_in)
+        up = int((1 - a_in) * 40)
+        def col(c, a=al):
+            return (c[0], c[1], c[2], a)
+        # progress bar (always shown except intro)
+        if kind != "intro":
+            seg_w, gap, x0, y0 = 220, 16, 76, 150
+            for j in range(4):
+                xa = x0 + j * (seg_w + gap)
+                dr.rounded_rectangle((xa, y0, xa + seg_w, y0 + 8), 4, fill=(70, 58, 56, 255))
+                if kind == "cta" or j + 1 < step:
+                    frac = 1.0
+                elif j + 1 == step:
+                    frac = ease(t / 0.7)
+                else:
+                    frac = 0
+                if frac > 0:
+                    dr.rounded_rectangle((xa, y0, xa + int(seg_w * frac), y0 + 8), 4, fill=ACC + (255,))
+                lab = f"0{j + 1} {steps[j]}"
+                lf = font(30)
+                dr.text((xa, y0 + 24), lab, font=lf, fill=col(WHITE if (j + 1 == step or kind == "cta") else DIM, 255))
+        if kind == "intro":
+            f1 = fit(title.upper(), 900, 150)
+            f2 = fit(hl.upper(), 800, 150)
+            w1 = f1.getlength(title.upper()); w2 = f2.getlength(hl.upper())
+            y1 = 640 + up
+            dr.text(((W - w1) / 2, y1), title.upper(), font=f1, fill=col(WHITE))
+            bw = w2 + 90
+            bx = (W - bw) / 2
+            sc = ease((t - 0.15) / 0.35)
+            if sc > 0:
+                cy = y1 + 270
+                hh = 90 * sc
+                dr.rounded_rectangle((bx, cy - hh, bx + bw, cy + hh), 30, fill=col(ACC, int(255 * sc)))
+                dr.text(((W - w2) / 2, cy - 80), hl.upper(), font=f2, fill=col(WHITE, int(255 * sc)))
+        elif kind == "cta":
+            tf = font(110)
+            s1 = 'Comment'
+            dr.text(((W - tf.getlength(s1)) / 2, 400 + up), s1, font=tf, fill=col(WHITE))
+            f2 = fit(big, 800, 150)
+            w2 = f2.getlength(big); bw = w2 + 100; bx = (W - bw) / 2
+            dr.rounded_rectangle((bx, 560 + up, bx + bw, 780 + up), 36, fill=col(ACC))
+            dr.text(((W - w2) / 2, 575 + up), big, font=f2, fill=col(WHITE))
+            # comment box mock-up with typing + cursor
+            g = ease((t - 0.3) / 0.4)
+            ga = int(255 * g)
+            dr.rounded_rectangle((110, 860, 970, 1090), 28, fill=(250, 246, 242, ga))
+            dr.ellipse((150, 890, 220, 960), fill=ACC + (ga,))
+            dr.text((245, 905), "you", font=font(38), fill=(60, 50, 48, ga))
+            typed = big[:max(0, min(len(big), int((t - 0.8) / 0.18)))]
+            dr.text((150, 985), typed if typed else "Add a comment...", font=font(44), fill=(60, 50, 48, ga) if typed else (150, 140, 135, ga))
+            dr.rounded_rectangle((790, 1020, 930, 1070), 18, fill=ACC + (ga,))
+            dr.text((822, 1028), "Post", font=font(34), fill=(255, 255, 255, ga))
+        else:
+            if pre:
+                pf = fit(pre, 900, 40)
+                dr.text(((W - pf.getlength(pre)) / 2, 330 + up), pre, font=pf, fill=col(GOLD))
+            if title:
+                f1 = fit(title.upper(), 940, 120)
+                dr.text(((W - f1.getlength(title.upper())) / 2, 400 + up), title.upper(), font=f1, fill=col(WHITE))
+            if hl:
+                f2 = fit(hl.upper(), 800, 120)
+                w2 = f2.getlength(hl.upper()); bw = w2 + 80; bx = (W - bw) / 2
+                sc = ease((t - 0.12) / 0.3)
+                if sc > 0:
+                    dr.rounded_rectangle((bx, 560 - 10 * sc, bx + bw, 560 + 140 * sc), 28, fill=col(ACC, int(255 * sc)))
+                    dr.text(((W - w2) / 2, 568), hl.upper(), font=f2, fill=col(WHITE, int(255 * sc)))
+            # window mock-up
+            wa = ease((t - 0.2) / 0.4)
+            if wa > 0:
+                aw = int(255 * wa); wy = 800 + int((1 - wa) * 60)
+                dr.rounded_rectangle((90, wy, 990, wy + 330), 30, fill=(40, 30, 32, aw), outline=(86, 66, 64, aw), width=3)
+                for k, c in enumerate(((235, 90, 80), (240, 190, 60), (70, 190, 90))):
+                    dr.ellipse((125 + k * 44, wy + 26, 149 + k * 44, wy + 50), fill=c + (aw,))
+                if url:
+                    dr.rounded_rectangle((260, wy + 14, 950, wy + 62), 22, fill=(22, 16, 17, aw))
+                    uf = fit(url, 640, 30)
+                    dr.text((284, wy + 22), url, font=uf, fill=(215, 205, 200, aw))
+                for j, ln in enumerate(lines):
+                    ra = ease((t - 0.55 - 0.4 * j) / 0.3)
+                    if ra <= 0:
+                        continue
+                    ry = wy + 105 + j * 72
+                    r_ = int(255 * ra)
+                    dr.rounded_rectangle((125, ry, 955, ry + 60), 16, fill=(58, 44, 44, r_))
+                    dr.ellipse((140, ry + 12, 176, ry + 48), fill=(70, 190, 90, r_))
+                    dr.line((148, ry + 31, 156, ry + 39, 170, ry + 21), fill=(255, 255, 255, r_), width=4)
+                    lf = fit(ln, 700, 36)
+                    dr.text((200, ry + 8), ln, font=lf, fill=(240, 232, 228, r_))
+        img = Image.alpha_composite(img, lay).convert("RGB")
+        arr = np.array(img)[..., ::-1].astype(np.float32)
+        if t > dur - 0.2:
+            arr *= max(0, (dur - t) / 0.2)
+        p.stdin.write(np.clip(arr, 0, 255).astype(np.uint8).tobytes())
+    p.stdin.close()
+    p.wait()
+
+
 def render_scene(idx, scene, cfg, offline, used):
     audio = TMP / f"a{idx}.mp3"
     words = make_voice(scene["text"], cfg, audio, offline)
@@ -518,14 +738,25 @@ def render_scene(idx, scene, cfg, offline, used):
     kw0 = scene.get("keyword", "nature")
     img = TMP / f"i{idx}.img"
     _vis = scene.get("visual", "icon")
+    if cfg.get("mode") == "tutorial" and not offline:
+        try:
+            render_tut_bg(scene, dur, clip, cfg["font"], idx, TUT_STEPS)
+            _TUT_OK = True
+        except Exception as e:
+            print("tutorial scene failed:", e, file=sys.stderr)
+            _TUT_OK = False
+    else:
+        _TUT_OK = False
     _own = cfg.get("style") == "own"
-    if _own and _vis not in ("stat", "chart", "words", "icon"):
+    if _own and _vis not in ("stat", "chart", "words", "icon", "cta"):
         _vis = "icon"
-    use_icon = (cfg.get("style") == "icons" and scene.get("icon") in ICON_SET and _vis != "photo") or (_own and not offline)
-    if use_icon:
+    if _TUT_OK:
+        _own = False
+    use_icon = _TUT_OK or (cfg.get("style") == "icons" and scene.get("icon") in ICON_SET and _vis != "photo") or (_own and not offline)
+    if use_icon and not _TUT_OK:
         try:
             _col = ICON_COLORS[(idx + _ICON_OFFSET) % len(ICON_COLORS)]
-            if _own and _vis in ("stat", "chart", "words"):
+            if _own and _vis in ("stat", "chart", "words", "cta"):
                 render_card_bg(_vis, scene, dur, _col, clip, cfg["font"], seed=idx)
             elif scene.get("icon") in ICON_SET:
                 render_icon_bg(scene["icon"], dur, _col, clip, cfg["font"], seed=idx)
@@ -550,7 +781,7 @@ def render_scene(idx, scene, cfg, offline, used):
 
     ass = TMP / f"t{idx}.ass"
     make_ass(scene["text"], words, dur, ass)
-    if idx == 0 and _STATE["title"] and not offline:
+    if idx == 0 and _STATE["title"] and not offline and cfg.get("mode") != "tutorial":
         tl = "\\N".join(textwrap.wrap(_STATE["title"].upper().replace("{", "").replace("}", ""), 18))
         with open(ass, "a", encoding="utf-8") as fh:
             fh.write("Dialogue: 6,0:00:00.00,0:00:02.40,Default,,0,0,0,,"
@@ -590,6 +821,11 @@ _ACC = _rnd.choice(["0000D7FF","000080FF","00E0E000","0050E050"])
 _ACC6 = _ACC[2:]
 _VOICE = _rnd.choice(["en-US-AndrewNeural","en-US-BrianNeural","en-US-GuyNeural","en-US-ChristopherNeural"])
 print("voice:", _VOICE, "accent:", _ACC)
+_c0 = load_cfg()
+if _c0.get("mode") == "tutorial":
+    _VOICE = _c0.get("voice", "en-IN-PrabhatNeural")
+    _ACC = "004C4CD6"
+    _ACC6 = _ACC[2:]
 _ICON_OFFSET = _rnd.randrange(6)
 _STATE = {"title": ""}
 
