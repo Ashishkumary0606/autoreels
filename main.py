@@ -43,11 +43,11 @@ SAMPLE = {
     "description": "Quick facts about honey.",
     "hashtags": ["facts", "shorts", "learn"],
     "scenes": [
-        {"text": "Honey never spoils. Not in a thousand years.", "keyword": "honey"},
-        {"text": "Archaeologists found edible honey in ancient Egyptian tombs.", "keyword": "ancient egypt"},
-        {"text": "Its low water content and acidity stop bacteria from growing.", "keyword": "science laboratory"},
-        {"text": "Bees also add an enzyme that creates a natural preservative.", "keyword": "bees"},
-        {"text": "Follow for more facts that sound fake but are true.", "keyword": "nature"},
+        {"text": "Honey never spoils. Not in a thousand years.", "keyword": "honey", "icon": "☀"},
+        {"text": "Archaeologists found edible honey in ancient Egyptian tombs.", "keyword": "ancient egypt", "icon": "♛"},
+        {"text": "Its low water content and acidity stop bacteria from growing.", "keyword": "science laboratory", "icon": "⚙"},
+        {"text": "Bees also add an enzyme that creates a natural preservative.", "keyword": "bees", "icon": "⚡"},
+        {"text": "Follow for more facts that sound fake but are true.", "keyword": "nature", "icon": "★"},
     ],
 }
 
@@ -62,16 +62,18 @@ Tone: {cfg.get('tone', 'energetic, clear, curious')}
 Do NOT repeat any of these earlier topics: {json.dumps(history[-60:])}
 
 Rules:
-- 8 to 11 scenes, so the video runs about 40-55 seconds (long enough for watch time, under 60 seconds). Each scene "text" is ONE short spoken sentence, max 14 words, punchy, no filler.
+- 14 to 18 scenes, so the video runs about 40-55 seconds (under 60 seconds). Each scene "text" is ONE short spoken phrase of 5 to 9 words, punchy, no filler, so the picture changes every 2-3 seconds. Together the scenes read as one continuous spoken script.
 - STORY STRUCTURE: tell it as one clear, logical cause-and-effect story, never a list of random facts. Order: hook, setup (who/what and why it matters), the problem, escalation (it gets worse), the twist or turning point, the payoff or lesson. Every sentence must follow logically from the one before it ("so", "but", "because"). Use real, verifiable people, companies and numbers only. If you are not certain of a figure, leave it out.
 - Scene 1 is the HOOK (max 10 words) and must be a PATTERN INTERRUPT in the first 2 seconds: a shocking claim, a surprising number, a "you've been told wrong" statement, or a question the viewer must hear the answer to. Never start with "Did you know", "Today" or "In this video". Open a curiosity gap, and do not give the answer until the last third.
 - Keep tension: each scene should make the viewer want the next one (use phrases like "but here's the twist", "and it gets worse", "the real reason is").
 - Second-to-last scene delivers the payoff answer. The LAST scene is a loop-friendly ending that ties back to the hook, plus one question for the comments (people reply, which boosts reach), then a short follow line.
 - Title: max 60 chars, curiosity-driven, with a number or a strong emotion word, no clickbait lies, never all caps.
 - Only state facts you are certain are true. No guarantees, no investment/medical advice.
+ - "visual": use "photo" when the scene shows a real, concrete thing that can be filmed or photographed (a building, a person at work, cash, a factory, a city); use "icon" for abstract ideas (risk, trust, a twist, a lesson, time). Aim for about 60% photo, 40% icon, alternating.
+ - "icon" is ONE symbol copied exactly from this list that best matches the scene: \u26a1 shock/speed/energy, \u2602 insurance/protection, \u2708 travel/airline, \u260e phone call, \u2696 law/court/judge, \u26a0 warning/scam/risk, \u2620 collapse/danger/death, \u231b time/deadline, \u265b power/king/empire, \u2709 letter/message, \u2693 ships/trade, \u2600 growth/hope, \u2601 uncertainty, \u2744 freeze/cold, \u2615 daily life, \u2702 cut/loss, \u270e contract/signature, \u2699 factory/process, \u2302 bank/house/building, \u265e strategy/plan, \u2605 success/fame, \u2665 trust/love, \u2622 crisis, \u2694 rivalry/war, \u2713 solved/true, \u2717 failed/false, $ \u20ac \u20b9 money, % interest/percent. Use a different icon in each scene when possible.
  - "keyword" is a 1-3 word ENGLISH search term for stock footage of the literal THING shown in that scene: a concrete filmable noun (e.g. "stock market trading floor", "bank building", "cash money", "courtroom", "factory assembly line", "city skyline night", "airport", "diamond jewelry"). Never abstract words like "success", "twist" or "lesson"; never repeat the same keyword in two scenes.
 - title per the rules above. description max 300 chars. hashtags: 5-8 words without the # sign.
-Return JSON: {{"title": str, "description": str, "hashtags": [str], "scenes": [{{"text": str, "keyword": str}}]}}"""
+Return JSON: {{"title": str, "description": str, "hashtags": [str], "scenes": [{{"text": str, "keyword": str, "icon": str, "visual": "photo" or "icon"}}]}}"""
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     r = requests.post(
         url,
@@ -338,7 +340,7 @@ def make_ass(text, words, dur, path):
             for j in ch:
                 w = words[j][0].upper()
                 if j == idx:
-                    parts.append("{\\c&H" + _ACC + "&\\fscx112\\fscy112}" + w + "{\\r}")
+                    parts.append("{\\c&H" + _ACC + "&\\i1\\fscx70\\fscy70\\t(0,140,\\fscx122\\fscy122)}" + w + "{\\r}")
                 else:
                     parts.append(w)
             lines.append(f"Dialogue: 0,{_ts(start)},{_ts(end)},Default,,0,0,0,,{{\\an5\\pos(540,1130)}}" + " ".join(parts))
@@ -346,6 +348,55 @@ def make_ass(text, words, dur, path):
 
 
 # ---------------------------------------------------------------- render
+ICON_SET = list("\u26a1\u2602\u2708\u260e\u2696\u26a0\u2620\u231b\u265b\u2709\u2693\u2600\u2601\u2744\u2615\u2702\u270e\u2699\u2302\u265e\u2605\u2665\u2622\u2694\u2713\u2717$\u20ac\u20b9%")
+ICON_COLORS = [(0, 215, 255), (40, 160, 255), (60, 60, 230), (80, 200, 90), (230, 200, 0), (200, 80, 170)]
+
+
+def render_icon_bg(ch, dur, acc, out, font_path, seed=0):
+    """Animated background: a glowing white icon that pops inside a ring that draws itself, drifting dots."""
+    import math
+    import numpy as np
+    import cv2
+    from PIL import Image, ImageDraw, ImageFont
+
+    W, H, FPS = 1080, 1920, 30
+    size = 520
+    f = ImageFont.truetype(font_path, size)
+    l, tp, r, b = f.getbbox(ch)
+    im = Image.new("L", (size * 2, size * 2), 0)
+    ImageDraw.Draw(im).text((size - (l + r) / 2, size - (tp + b) / 2), ch, font=f, fill=255)
+    sp = np.array(im)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    d = np.sqrt(((xx - W / 2) / (W * .75)) ** 2 + ((yy - 820) / (H * .55)) ** 2)
+    base = np.clip(1 - d, 0, 1) ** 1.6
+    rng = np.random.RandomState(seed)
+    dots = rng.rand(26, 3)
+    accv = np.array(acc, np.float32)
+    n = int(dur * FPS)
+    p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+                          "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", str(out)], stdin=subprocess.PIPE)
+    for i in range(n):
+        t = i / FPS
+        frame = ((base * (0.22 + 0.04 * math.sin(t * 1.5)))[..., None] * accv[None, None, :] * 0.9 + 6).astype(np.float32)
+        for x, y, s in dots:
+            cv2.circle(frame, (int(x * W), int((y * H - t * (20 + 60 * s) * 3) % H)), 3 + int(4 * s), (accv * 0.55).tolist(), -1, cv2.LINE_AA)
+        ring = np.zeros((H, W), np.float32)
+        cv2.ellipse(ring, (W // 2, 820), (360, 360), -90, 0, 360 * min(1, t / 0.6), 1.0, 10, cv2.LINE_AA)
+        frame += ring[..., None] * accv[None, None, :] * 0.9
+        u = min(1, t / 0.45)
+        k = (1 + 2.70158 * (u - 1) ** 3 + 1.70158 * (u - 1) ** 2) * (1 + 0.025 * math.sin(t * 2.2))
+        s = max(0.01, k * 1.15)
+        M = np.float32([[s, 0, W / 2 - sp.shape[1] * s / 2], [0, s, 820 - sp.shape[0] * s / 2 - 8 * math.sin(t * 2)]])
+        a = cv2.warpAffine(sp, M, (W, H), flags=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC).astype(np.float32) / 255
+        frame += cv2.GaussianBlur(a, (0, 0), 28)[..., None] * accv[None, None, :] * 0.96
+        frame = frame * (1 - a[..., None]) + 245 * a[..., None]
+        if t > dur - 0.2:
+            frame *= max(0, (dur - t) / 0.2)
+        p.stdin.write(np.clip(frame, 0, 255).astype(np.uint8).tobytes())
+    p.stdin.close()
+    p.wait()
+
+
 def render_scene(idx, scene, cfg, offline, used):
     audio = TMP / f"a{idx}.mp3"
     words = make_voice(scene["text"], cfg, audio, offline)
@@ -354,12 +405,19 @@ def render_scene(idx, scene, cfg, offline, used):
     clip = TMP / f"c{idx}.mp4"
     kw0 = scene.get("keyword", "nature")
     img = TMP / f"i{idx}.img"
-    ai_img = (not offline) and fetch_gemini_image(scene, kw0, cfg, img)
-    have_clip = (not ai_img) and (not offline) and (fetch_clip(kw0, clip, used) or fetch_any_video(kw0, clip, used))
+    use_icon = cfg.get("style") == "icons" and scene.get("icon") in ICON_SET and scene.get("visual", "icon") != "photo"
+    if use_icon:
+        try:
+            render_icon_bg(scene["icon"], dur, ICON_COLORS[(idx + _ICON_OFFSET) % len(ICON_COLORS)], clip, cfg["font"], seed=idx)
+        except Exception as e:
+            print("icon scene failed, using footage:", e, file=sys.stderr)
+            use_icon = False
+    ai_img = (not use_icon) and (not offline) and fetch_gemini_image(scene, kw0, cfg, img)
+    have_clip = use_icon or ((not ai_img) and (not offline) and (fetch_clip(kw0, clip, used) or fetch_any_video(kw0, clip, used)))
     img = TMP / f"i{idx}.img"
     kw = scene.get("keyword", "nature")
     have_img = ai_img or ((not have_clip) and (not offline) and fetch_image(kw, img, used))
-    print(f"scene {idx}: voice {dur:.1f}s, words timed {len(words)}, background = {'video clip' if have_clip else 'photo' if have_img else 'GRADIENT (no picture found)'}", file=sys.stderr)
+    print(f"scene {idx}: voice {dur:.1f}s, words timed {len(words)}, background = {'ICON ' + str(scene.get('icon')) if use_icon else 'video clip' if have_clip else 'photo' if have_img else 'GRADIENT (no picture found)'}", file=sys.stderr)
     if have_clip:
         src = ["-stream_loop", "-1", "-i", str(clip)]
     elif have_img:
@@ -391,7 +449,7 @@ def render_scene(idx, scene, cfg, offline, used):
         base = "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,fps=30,"
     vf = (
         base
-        + "eq=brightness=-0.12:contrast=1.08:saturation=1.2,vignette=PI/4.5,"
+        + ("" if use_icon else "eq=brightness=-0.12:contrast=1.08:saturation=1.2,vignette=PI/4.5,")
         + f"ass={ass}:fontsdir=/usr/share/fonts/truetype/dejavu,"
         + f"fade=t=in:st=0:d=0.2,fade=t=out:st={max(0.0, dur - 0.2):.2f}:d=0.2"
     )
@@ -410,6 +468,7 @@ _ACC = _rnd.choice(["0000D7FF","000080FF","00E0E000","0050E050"])
 _ACC6 = _ACC[2:]
 _VOICE = _rnd.choice(["en-US-AndrewNeural","en-US-BrianNeural","en-US-GuyNeural","en-US-ChristopherNeural"])
 print("voice:", _VOICE, "accent:", _ACC)
+_ICON_OFFSET = _rnd.randrange(6)
 _STATE = {"title": ""}
 
 
