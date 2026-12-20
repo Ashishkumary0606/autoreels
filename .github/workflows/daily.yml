@@ -49,7 +49,7 @@ jobs:
           cp out/*.mp4 test-video/latest.mp4
           git add -f test-video/latest.mp4
           git commit -m "test video" || true
-          for i in 1 2 3; do git pull --rebase && git push && break; sleep 5; done
+          git push origin HEAD
 
   publish:
     if: false   # TEST BRANCH: build only, never posts
